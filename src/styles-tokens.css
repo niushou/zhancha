@@ -1,0 +1,94 @@
+/* 阶段 3 · 视觉 tokens
+   宣纸、墨、朱红、金、木色五组语义色；楷体标题 + 中文衬线引文 + 无衬线正文。
+   字体全部使用系统字体栈（不请求任何外部字体），大陆与离线环境首屏即时显示、不跳字。 */
+
+:root {
+  /* ---------- 字体族 ---------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", "Noto Sans CJK SC", "Source Han Sans SC",
+    sans-serif;
+  --font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", "宋体",
+    serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "KaiTi_GB2312", "BiauKai", "Songti SC", "STSong",
+    "Noto Serif CJK SC", "SimSun", "宋体", serif;
+
+  /* ---------- 色彩：宣纸与墨 ---------- */
+  --paper: #f4efe5;
+  --paper-light: #faf7f0;
+  --paper-card: #fbf7ee;
+  --paper-deep: #eee6d8;
+  --paper-sand: #e9dfce;
+  --ink: #2e2721;
+  --ink-soft: #554a3d;
+  --muted: #655a4c;
+  --line: #dfd4c2;
+  --line-soft: #e8dfd0;
+  --line-strong: #cdbfa6;
+
+  /* ---------- 色彩：朱红 / 金 / 青 / 木 ---------- */
+  --red: #8f452b;
+  --red-dark: #753c2a;
+  --gold: #c59a52;
+  --gold-ink: #75582a;
+  --teal: #2f6b63;
+  --teal-dark: #24554f;
+  --wood: #8a5a3a;
+  --wood-dark: #5b3a25;
+
+  /* ---------- 焦点环（浅底用青，暗底用浅金，均 ≥3:1） ---------- */
+  --focus-ring: #2f6b63;
+  --focus-ring-on-dark: #f6dfae;
+
+  /* ---------- 阴影 ---------- */
+  --shadow-sm: 0 6px 16px rgba(75, 48, 29, 0.08);
+  --shadow: 0 16px 40px rgba(75, 48, 29, 0.1);
+  --shadow-lift: 0 12px 26px rgba(54, 35, 22, 0.16);
+
+  /* ---------- 字号阶梯 ---------- */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 20px;
+  --text-3xl: 24px;
+  --text-4xl: 30px;
+
+  /* ---------- 行高与字距 ---------- */
+  --leading-tight: 1.32;
+  --leading-normal: 1.6;
+  --leading-readable: 1.9;
+  --leading-prose: 2.15;
+  --tracking-title: 0.04em;
+  --tracking-label: 0.2em;
+
+  /* ---------- 间距（4px 基准） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---------- 圆角与描边 ---------- */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --border: 1px solid var(--line);
+  --border-strong: 1px solid var(--line-strong);
+
+  /* ---------- 基础字形 ---------- */
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  color-scheme: light;
+}

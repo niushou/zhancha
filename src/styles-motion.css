@@ -1,0 +1,290 @@
+/* 阶段 2 · 动效系统
+   动效语言：克制、有重量、先快后慢；只动 transform / opacity。
+   全部时长、缓动、位移、错峰与层级集中为 :root tokens；
+   prefers-reduced-motion 在文件末尾统一停用所有入场与悬停位移。 */
+
+:root {
+  /* 时长令牌 */
+  --motion-instant: 90ms;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 340ms;
+  --motion-enter: 560ms;
+  --motion-hero: 760ms;
+  /* 缓动令牌：先快后慢（Apple 式收尾），选择回执才允许轻微回弹 */
+  --motion-ease-out: cubic-bezier(.22, .61, .36, 1);
+  --motion-ease-soft: cubic-bezier(.32, .72, 0, 1);
+  --motion-ease-in: cubic-bezier(.55, .06, .68, .19);
+  /* 位移令牌 */
+  --motion-rise-sm: 4px;
+  --motion-rise-md: 10px;
+  --motion-rise-lg: 16px;
+  /* 错峰令牌 */
+  --motion-stagger: 44ms;
+  /* 层级令牌 */
+  --motion-layer-base: 0;
+  --motion-layer-raised: 1;
+  --motion-layer-nav: 10;
+  --motion-layer-overlay: 30;
+}
+
+/* ---------- 关键帧：只使用 transform 与 opacity ---------- */
+@keyframes m-rise {
+  from { opacity: 0; transform: translateY(var(--motion-rise-y, var(--motion-rise-md))); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes m-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes m-select-pop {
+  0% { transform: scale(.975); }
+  55% { transform: scale(1.008); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- 页面与阶段进场 ---------- */
+.home-page, .game-page, .study-page {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+.stage-panel > * {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.stage-panel > :nth-child(2) { animation-delay: calc(var(--motion-stagger) * 1); }
+.stage-panel > :nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+.stage-panel > :nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+.stage-panel > :nth-child(5) { animation-delay: calc(var(--motion-stagger) * 4); }
+.stage-panel > :nth-child(6) { animation-delay: calc(var(--motion-stagger) * 5); }
+.stage-panel > :nth-child(7) { animation-delay: calc(var(--motion-stagger) * 6); }
+.stage-panel > :nth-child(n+8) { animation-delay: calc(var(--motion-stagger) * 6); }
+
+/* ---------- 首页主视觉：错峰文字入场与影像淡入 ---------- */
+.hero-video {
+  animation: m-fade var(--motion-enter) var(--motion-ease-out) backwards;
+}
+.hero-content > * {
+  animation: m-rise var(--motion-hero) var(--motion-ease-soft) backwards;
+}
+.hero-kicker { animation-delay: 40ms; }
+.hero h1 { --motion-rise-y: var(--motion-rise-lg); animation-delay: 110ms; }
+.hero-content > p { animation-delay: 210ms; }
+.hero-actions { animation-delay: 300ms; }
+.hero-caption, .hero-index {
+  animation: m-fade 900ms var(--motion-ease-out) 380ms backwards;
+}
+.hero-video-toggle {
+  position: absolute;
+  z-index: var(--motion-layer-overlay);
+  right: clamp(34px, 7vw, 90px);
+  bottom: 76px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: #fff8ea;
+  background: rgba(14, 18, 16, .52);
+  border: 1px solid rgba(255, 248, 234, .34);
+  transition: transform var(--motion-fast) var(--motion-ease-out), opacity var(--motion-fast) var(--motion-ease-out);
+}
+.hero-video-toggle span {
+  font-size: 12px;
+  line-height: 1;
+}
+.hero-video-toggle:active {
+  transform: scale(.96);
+}
+.hero-video-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring-on-dark);
+  outline-offset: 2px;
+}
+
+/* ---------- 首页下滑区块：克制的滚动显露（仅位移与透明度） ---------- */
+.home-page [data-reveal].reveal-armed {
+  opacity: 0;
+  transform: translateY(var(--motion-rise-md));
+  transition: opacity var(--motion-enter) var(--motion-ease-out), transform var(--motion-enter) var(--motion-ease-out);
+}
+.home-page [data-reveal].reveal-armed.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- 识轮页主视觉 ---------- */
+.study-hero > * {
+  animation: m-rise 620ms var(--motion-ease-out) backwards;
+}
+.study-hero > :nth-child(1) { animation-delay: 40ms; }
+.study-hero > :nth-child(2) { --motion-rise-y: var(--motion-rise-lg); animation-delay: 100ms; }
+.study-hero > :nth-child(3) { animation-delay: 170ms; }
+.study-hero > :nth-child(4) { animation-delay: 240ms; }
+
+/* ---------- 导航切换与顶部栏 ---------- */
+.topbar {
+  z-index: var(--motion-layer-nav);
+}
+.main-nav button {
+  transition: transform var(--motion-fast) var(--motion-ease-out), opacity var(--motion-fast) var(--motion-ease-out);
+}
+.main-nav button:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  height: 2px;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--motion-base) var(--motion-ease-out);
+}
+.main-nav button.nav-active:after {
+  transform: scaleX(1);
+}
+.play-indicator {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+
+/* ---------- 悬停、按压与箭头微交互 ---------- */
+.btn, .nav-cta, .quiet-button, .text-link, .brand-button, .main-nav button,
+.practice-card, .home-book-row button, .library-book, .question-option,
+.filter-chips button, .study-toc a, .library-tools button, .library-tools a,
+.library-toc button, .library-hits button, .library-pager button,
+.chant-counter button, .mobile-bottom-bar button {
+  transition: transform var(--motion-fast) var(--motion-ease-out), opacity var(--motion-fast) var(--motion-ease-out);
+}
+.btn:active:not(:disabled), .nav-cta:active, .quiet-button:active, .brand-button:active,
+.main-nav button:active, .practice-card:active, .home-book-row button:active,
+.library-book:active, .question-option:active, .filter-chips button:active,
+.study-toc a:active, .library-tools button:active, .library-tools a:active,
+.library-toc button:active, .library-hits button:active, .library-pager button:active:not(:disabled),
+.chant-counter button:active, .mobile-bottom-bar button:active, .text-link:active {
+  transform: scale(.975);
+}
+.btn span, .text-link span, .nav-cta span, .practice-card .arrow {
+  display: inline-block;
+  transition: transform var(--motion-fast) var(--motion-ease-out);
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) span,
+  .text-link:hover span,
+  .nav-cta:hover span {
+    transform: translate(2px, -2px);
+  }
+  .practice-card:hover .arrow {
+    transform: translate(3px, -3px);
+  }
+  .hero-video-toggle:hover {
+    opacity: .86;
+  }
+}
+
+/* ---------- 所观类别选择与流程步骤回执 ---------- */
+.question-option.active {
+  animation: m-select-pop var(--motion-base) var(--motion-ease-soft) backwards;
+}
+.filter-chips button.filter-active {
+  animation: m-select-pop var(--motion-base) var(--motion-ease-soft) backwards;
+}
+.stepper-item.current .stepper-dot,
+.rail-step.selected > span {
+  animation: m-select-pop var(--motion-base) var(--motion-ease-soft) backwards;
+}
+
+/* ---------- 结果揭示：初轮卡片、第二轮候选与练习结果、第三轮记录 ---------- */
+.roll-result-grid .result-tile {
+  animation: m-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+.practice-result strong, .practice-result p {
+  animation: m-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+.trial-row {
+  animation: m-rise var(--motion-base) var(--motion-ease-out) backwards;
+}
+.third-die strong {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+.result-reading .reading-grid article {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.result-reading .reading-grid article:nth-child(2) { animation-delay: calc(var(--motion-stagger) * 1); }
+.result-reading .reading-grid article:nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+.result-reading .reading-grid article:nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+
+/* ---------- 经文库进场：书目、卷面、章节切换与检索命中 ---------- */
+.library {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.library-book {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.library-reader {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) 80ms backwards;
+}
+.library-status {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+.library-body {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+.library-text {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.library-hits {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.library-hits button {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) backwards;
+}
+.third-lookup-result {
+  animation: m-rise var(--motion-slow) var(--motion-ease-out) backwards;
+}
+.library-toc button {
+  transition: transform var(--motion-fast) var(--motion-ease-out), opacity var(--motion-fast) var(--motion-ease-out);
+}
+@media (hover: hover) {
+  .library-toc button:hover {
+    transform: translateX(2px);
+  }
+}
+
+@media (max-width: 740px) {
+  .hero-video-toggle {
+    right: 20px;
+    bottom: 54px;
+    padding: 5px 9px;
+  }
+}
+
+/* ---------- 减弱动效：全部停用入场、滑动与位移动画 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .home-page, .game-page, .study-page,
+  .stage-panel > *,
+  .hero-video, .hero-content > *, .hero-caption, .hero-index,
+  .study-hero > *,
+  .play-indicator,
+  .question-option.active, .filter-chips button.filter-active,
+  .stepper-item.current .stepper-dot, .rail-step.selected > span,
+  .roll-result-grid .result-tile,
+  .practice-result strong, .practice-result p,
+  .trial-row, .third-die strong,
+  .result-reading .reading-grid article,
+  .library, .library-book, .library-reader, .library-status, .library-body,
+  .library-text, .library-hits, .library-hits button, .third-lookup-result {
+    animation: none !important;
+    transition: none !important;
+  }
+  .home-page [data-reveal],
+  .home-page [data-reveal].reveal-armed {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .hero-video-toggle {
+    display: none;
+  }
+  .main-nav button:after {
+    transition: none !important;
+  }
+}

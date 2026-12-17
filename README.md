@@ -11,6 +11,9 @@
 - 支持十轮、三轮及六枚轮连续三掷，展示实际显出的轮面、每掷合数和第三轮总数。
 - 按 1–189 总数对照《占察善恶业报经》轮相条目，提供现代白话说明和计算明细。
 - 提供规则图鉴、术语、经文来源及占察忏法资料导读。
+- 起轮前先选所观类别（不输入具体问题），结果页做相应性检查，并给出原文、白话、理解与下一步四段判读，可导出占察札记。
+- 经文库站内阅读《占察善恶业报经》《占察善恶业报经行法》《占察善恶业报经讲记》，可按章阅读与全文搜索。
+- 首页为按实物校形的净布十九枚木轮示意影像与无声循环视频背景，减弱动效偏好下只显示静帧。三维木轮依法定形、依弘一法师制轮与梦参讲记定色：浅色香木、短粗收尖、十善红字十恶黑字、第二组红画与黑刻。经文未定涂色。
 - 桌面和移动布局、减弱动效偏好支持；不需要账户或服务器。
 
 ## 本机运行
@@ -40,6 +43,14 @@ src/data/189WheelSigns.json         一百八十九条轮相数据
 src/data/wheelSignTranslations.ts   轮相现代白话说明
 src/data/gameContent.ts             前行文本与流程说明
 src/data/sources.ts                 资料来源
+src/data/questionCategories.ts      所观类别与相应性提示（现代整理）
+src/components/Library.tsx          经文库阅读器
+src/components/QuestionPicker.tsx   先定所观之事
+src/components/ResultReading.tsx    结果四段判读与札记导出
+public/texts/                       经文、行法、讲记原文
+public/images/hero-wheels.webp      首页示意影像
+public/video/hero-loop.mp4          首页无声循环视频
+docs/AUDIT-2026-12-17.md            审计与精致化记录
 src/styles.css                      页面样式
 scripts/extract_189.py              轮相数据提取与维护脚本
 docs/homepage.jpg                   README 首页截图

@@ -3,3 +3,8 @@ dist/
 *.tsbuildinfo
 .DS_Store
 .research/
+.trae/
+.screenshots/
+.trae-html-share-packages/
+.env*
+
