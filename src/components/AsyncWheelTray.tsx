@@ -34,7 +34,7 @@ class WheelTrayBoundary extends Component<BoundaryProps, { failed: boolean }> {
           aria-label={`${this.props.label}：三维木轮加载失败`}
         >
           <span className="three-wheel-caption" aria-hidden="true">木轮暂未能显形</span>
-          <p>三维木轮加载或渲染失败，请刷新页面重试；占察流程与文字记录不受影响。</p>
+          <p>三维木轮未能加载，请刷新重试；占察流程与文字记录不受影响。</p>
           <button type="button" className="btn btn-outline" onClick={() => window.location.reload()}>
             刷新页面重试
           </button>

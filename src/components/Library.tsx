@@ -21,7 +21,7 @@ export const libraryBooks: LibraryBook[] = [
     href: "/texts/zhancha-sutra.md",
     intro:
       "上卷说三种轮相、占察前行、忏悔法与一百八十九相；下卷说一实境界与唯心识观、真如实观。",
-    use: "查轮相条目、形制与仪轨出处时，以此为第一依据。",
+    use: "查轮相、形制与仪轨出处，以此为首要依据。",
   },
   {
     id: "xingfa",
@@ -32,7 +32,7 @@ export const libraryBooks: LibraryBook[] = [
     href: "/texts/zhancha-xingfa.md",
     intro:
       "把占察忏整理为十科行法，末附占轮相法；适合分清单次占察与长期忏悔修持。",
-    use: "要实际修占察忏、查礼拜供养次第时读此书，并请正规指导。",
+    use: "修占察忏、查礼拜供养次第时读此书，并请正规指导。",
   },
   {
     id: "jiangji",
@@ -43,7 +43,7 @@ export const libraryBooks: LibraryBook[] = [
     href: "/texts/zhancha-jiangji.md",
     intro:
       "讲述占察轮传承、相应与不相应、忏悔转业，并逐段讲解上下两卷。篇幅最长，宜按章慢读。",
-    use: "理解“为什么占”“不相应怎么办”时读此书；讲记是讲解，不替代经文。",
+    use: "理解“为什么占”“不相应怎么办”时读此书；讲记属讲解，不替代经文。",
   },
 ];
 
@@ -72,6 +72,17 @@ function parseBook(markdown: string): Chapter[] {
 }
 
 const PAGE_BLOCKS = 36;
+const LIBRARY_FONT_SCALE_KEY = "zhancha-library-font-scale";
+const LIBRARY_BASE_FONT_PX = 17;
+
+function readSavedFontScale(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(LIBRARY_FONT_SCALE_KEY));
+    return Number.isFinite(saved) && saved >= 0.9 && saved <= 1.3 ? saved : 1;
+  } catch {
+    return 1;
+  }
+}
 
 export function Library() {
   const [bookId, setBookId] = useState(libraryBooks[0].id);
@@ -79,12 +90,20 @@ export function Library() {
   const [chapterIndex, setChapterIndex] = useState(0);
   const [shown, setShown] = useState(PAGE_BLOCKS);
   const [query, setQuery] = useState("");
-  const [fontScale, setFontScale] = useState(1);
+  const [fontScale, setFontScale] = useState(readSavedFontScale);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const book =
     libraryBooks.find((item) => item.id === bookId) ?? libraryBooks[0];
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LIBRARY_FONT_SCALE_KEY, String(fontScale));
+    } catch {
+      // 隐私模式或存储不可用时忽略，仅当前会话生效
+    }
+  }, [fontScale]);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,7 +187,9 @@ export function Library() {
             className={
               item.id === bookId ? "library-book active" : "library-book"
             }
-            style={{ animationDelay: `${Math.min(index, 4) * 55}ms` }}
+            style={{
+              animationDelay: `calc(var(--motion-stagger) * ${Math.min(index, 5)})`,
+            }}
             onKeyDown={(event) => handleTabKey(event, index)}
             onClick={() => setBookId(item.id)}
           >
@@ -198,7 +219,7 @@ export function Library() {
               {book.kind} · {book.source}
             </span>
             <h3>《{book.title}》</h3>
-            <p>{book.author}。站内文本供阅读核对，版本与授权以原出处为准。</p>
+            <p>{book.author}。文本供阅读核对，版本与授权以原出处为准。</p>
           </div>
           <div className="library-tools">
             <label>
@@ -255,8 +276,7 @@ export function Library() {
         )}
         {status === "error" && (
           <p className="library-status" role="alert">
-            本书暂时载入失败。你仍可<a href={book.href}>直接打开原文文件</a>
-            ，或稍后重试。
+            本书载入失败。可<a href={book.href}>直接打开原文文件</a>，或稍后重试。
           </p>
         )}
 
@@ -271,7 +291,9 @@ export function Library() {
               <button
                 key={`${hit.chapter}-${index}`}
                 type="button"
-                style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
+                style={{
+                  animationDelay: `calc(var(--motion-stagger) * ${Math.min(index, 5)})`,
+                }}
                 onClick={() => {
                   setChapterIndex(hit.chapter);
                   setShown(PAGE_BLOCKS * 4);
@@ -307,7 +329,9 @@ export function Library() {
             <article
               className="library-text"
               key={`${book.id}-${chapterIndex}`}
-              style={{ fontSize: `${fontScale}rem` }}
+              style={{
+                fontSize: `${(LIBRARY_BASE_FONT_PX * fontScale).toFixed(1)}px`,
+              }}
             >
               <h4>{chapter.title}</h4>
               {chapter.blocks.slice(0, shown).map((block, index) => {

@@ -12,7 +12,7 @@ export function QuestionPicker({ value, onChange, compact = false }: Props) {
       <legend>
         <span>先定所观之事</span>
         <small>
-          只选类别，不必输入姓名或具体问题。先定所问，结果页才能检查是否相应。
+          只选类别，不必填写姓名或具体问题；先定所问，结果页才能检查相应。
         </small>
       </legend>
       <div className="question-grid">

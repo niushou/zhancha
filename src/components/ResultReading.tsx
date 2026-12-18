@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BOUNDARY_RECORD_NOTE } from "./BoundaryNote";
 import {
   correspondenceFor,
   signTheme,
@@ -47,7 +48,7 @@ export function ResultReading({
     `- 白话：${sign.modernTranslation}`,
     `- 相应性提示：${correspondence === "match" ? "与所选类别相合，仍须本人核对所问" : correspondence === "mismatch" ? "与所选类别不相合，按经文先作不相应处理，不强行解释" : "未预设所问，只作经文学习"}`,
     "",
-    "说明：线上程序起轮记录，不替代实体木轮、专业判断或正规修持指导。",
+    BOUNDARY_RECORD_NOTE,
   ].join("\n");
 
   async function copyRecord() {
@@ -91,11 +92,11 @@ export function ResultReading({
         </strong>
         <p>
           {correspondence === "match" &&
-            "类别相合只是第一步。经文说的“相应”，还要你核对条目是否正对所问的那一件事；不要把相合读成保证应验。"}
+            "类别相合只是第一步，还要核对条目是否正对所问的那一件事；相合不等于保证应验。"}
           {correspondence === "mismatch" &&
-            "梦参讲记举例说：问生意却得病愈之相，即是不相应。此时不要硬套解释；应回到礼敬、称名与忏悔，至心后再占，或改日再问。不要连续刷轮求好数。"}
+            "梦参讲记举例：问生意却得病愈之相，即是不相应。此时不要硬套解释；先回礼敬、称名与忏悔，至心后再占，不要连续刷轮求好数。"}
           {correspondence === "open" &&
-            "下次请先写清一件所问并选定类别，再起轮。先看结果、再倒推问题，会把占察变成挑答案。"}
+            "下次先写清一件所问并选定类别，再起轮。先看结果倒推问题，会把占察变成挑答案。"}
         </p>
       </div>
 
@@ -115,7 +116,7 @@ export function ResultReading({
           <h3>{signTheme(sign.number)}</h3>
           <p>{sign.modernTranslation}</p>
           <p className="reading-note">
-            白话是现代整理，只解释字面；它不是经文原句，也不替你断定现实结果。
+            白话属现代整理，只释字面，不代替经文，也不断定现实结果。
           </p>
         </article>
         <article>
@@ -132,7 +133,7 @@ export function ResultReading({
           </h3>
           <p>
             {correspondence === "mismatch"
-              ? "回到前行：礼敬、供养、说明所观、称名至千、乞请后，再决定是否重占。若多次不相应，先修忏悔与称名，不以次数换结果。"
+              ? "回到前行（礼敬、供养、说明所观、称名至千、乞请）后再决定是否重占；多次不相应时先修忏悔与称名，不以次数换结果。"
               : category.action}
           </p>
         </article>

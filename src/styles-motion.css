@@ -42,6 +42,23 @@
   55% { transform: scale(1.008); }
   100% { transform: scale(1); }
 }
+@keyframes m-roll-toss {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  28% { transform: translate(6px, -18px) rotate(65deg); }
+  60% { transform: translate(-5px, -7px) rotate(245deg); }
+  100% { transform: translate(0, 0) rotate(360deg); }
+}
+.is-rolling .wood-wheel {
+  animation: m-roll-toss var(--motion-hero) var(--motion-ease-out);
+}
+/* 加载骨架的脉动：只动 opacity，减弱动效下静止 */
+@keyframes m-pulse {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+.skeleton-block {
+  animation: m-pulse 1.6s var(--motion-ease-soft) infinite;
+}
 
 /* ---------- 页面与阶段进场 ---------- */
 .home-page, .game-page, .study-page {
@@ -81,15 +98,15 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   letter-spacing: .08em;
-  color: #fff8ea;
+  color: var(--hero-text);
   background: rgba(14, 18, 16, .52);
   border: 1px solid rgba(255, 248, 234, .34);
   transition: transform var(--motion-fast) var(--motion-ease-out), opacity var(--motion-fast) var(--motion-ease-out);
 }
 .hero-video-toggle span {
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1;
 }
 .hero-video-toggle:active {
@@ -261,6 +278,7 @@
 @media (prefers-reduced-motion: reduce) {
   .home-page, .game-page, .study-page,
   .stage-panel > *,
+  .is-rolling .wood-wheel,
   .hero-video, .hero-content > *, .hero-caption, .hero-index,
   .study-hero > *,
   .play-indicator,
@@ -271,7 +289,8 @@
   .trial-row, .third-die strong,
   .result-reading .reading-grid article,
   .library, .library-book, .library-reader, .library-status, .library-body,
-  .library-text, .library-hits, .library-hits button, .third-lookup-result {
+  .library-text, .library-hits, .library-hits button, .third-lookup-result,
+  .skeleton-block {
     animation: none !important;
     transition: none !important;
   }

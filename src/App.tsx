@@ -15,6 +15,7 @@ import { ritualSteps } from "./data/gameContent";
 import { Library } from "./components/Library";
 import { QuestionPicker } from "./components/QuestionPicker";
 import { ResultReading } from "./components/ResultReading";
+import { BoundaryNote } from "./components/BoundaryNote";
 import { categoryById } from "./data/questionCategories";
 import { sources } from "./data/sources";
 import {
@@ -86,6 +87,90 @@ const stageLabels: Array<{ id: Stage; title: string }> = [
   { id: "third", title: "三轮" },
   { id: "result", title: "判读" },
 ];
+const modeValues: Mode[] = ["complete", "first", "second", "third", "example"];
+const stageValues: Stage[] = [
+  "ritual",
+  "catalog",
+  "first",
+  "second",
+  "third",
+  "result",
+];
+type RouteState = {
+  page: Page;
+  mode: Mode;
+  stage: Stage;
+  studyTarget?: string;
+  lookupNumber?: number | null;
+};
+
+/** 轻量哈希路由：刷新可回到同一页/阶段/板块，经文条目可用 #/text/128 深链。 */
+function parseHash(rawHash: string): RouteState {
+  const hash = rawHash.replace(/^#/, "");
+  const fallback: RouteState = {
+    page: "home",
+    mode: "complete",
+    stage: "ritual",
+  };
+  if (!hash || hash === "/") return fallback;
+  if (hash.startsWith("/text/")) {
+    const value = Number(hash.slice("/text/".length));
+    if (Number.isInteger(value) && value >= 1 && value <= 189) {
+      return {
+        ...fallback,
+        page: "study",
+        studyTarget: "text",
+        lookupNumber: value,
+      };
+    }
+    return { ...fallback, page: "study", studyTarget: "text" };
+  }
+  if (hash.startsWith("/game/")) {
+    const parts = hash.split("/");
+    return {
+      ...fallback,
+      page: "game",
+      mode: modeValues.includes(parts[2] as Mode)
+        ? (parts[2] as Mode)
+        : "complete",
+      stage: stageValues.includes(parts[3] as Stage)
+        ? (parts[3] as Stage)
+        : "ritual",
+    };
+  }
+  if (hash === "/study" || hash === "/study/") {
+    return { ...fallback, page: "study" };
+  }
+  if (hash.startsWith("/study/")) {
+    const section = hash.slice("/study/".length);
+    return {
+      ...fallback,
+      page: "study",
+      studyTarget: studySectionIds.includes(section) ? section : undefined,
+    };
+  }
+  // 兼容旧式板块锚点（#rules、#library 等）
+  if (studySectionIds.includes(hash)) {
+    return { ...fallback, page: "study", studyTarget: hash };
+  }
+  return fallback;
+}
+
+function buildHash(route: RouteState): string {
+  if (route.page === "home") return "";
+  if (route.page === "study") {
+    if (
+      route.studyTarget === "text" &&
+      route.lookupNumber != null &&
+      route.lookupNumber >= 1 &&
+      route.lookupNumber <= 189
+    ) {
+      return `#/text/${route.lookupNumber}`;
+    }
+    return route.studyTarget ? `#/study/${route.studyTarget}` : "#/study";
+  }
+  return `#/game/${route.mode}/${route.stage}`;
+}
 const faceSets = Array.from({ length: 6 }, (_, i) => [
   i * 3 + 1,
   i * 3 + 2,
@@ -207,9 +292,9 @@ const exampleTrials: Trial[] = [
 ];
 
 function groupText(period: string) {
-  if (period === "现世") return "经文将 1–160 归在现世果报差别这一段。";
-  if (period === "过去世") return "经文将 161–171 归在过去世因缘这一段。";
-  return "经文将 172–189 归在未来世果报这一段。";
+  if (period === "现世") return "经文将 1–160 列为现世果报。";
+  if (period === "过去世") return "经文将 161–171 列为过去世因缘。";
+  return "经文将 172–189 列为未来世果报。";
 }
 // 经文用词典故的小注，仅在条目中出现该词时逐条标注；它说明词义，不改写经文原句。
 const classicalTermNotes: Array<{ term: string; gloss: string }> = [
@@ -236,14 +321,20 @@ function classicalNotesFor(sign: Sign) {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>(() =>
-    typeof window !== "undefined" &&
-    studySectionIds.includes(window.location.hash.slice(1))
-      ? "study"
-      : "home",
+  const initialRouteRef = useRef<RouteState | null>(null);
+  if (!initialRouteRef.current) {
+    initialRouteRef.current = parseHash(
+      typeof window !== "undefined" ? window.location.hash : "",
+    );
+  }
+  const initialRoute = initialRouteRef.current;
+  const [page, setPage] = useState<Page>(initialRoute.page);
+  const [mode, setMode] = useState<Mode>(initialRoute.mode);
+  const [stage, setStage] = useState<Stage>(initialRoute.stage);
+  const [studyTarget, setStudyTarget] = useState<string | undefined>(
+    initialRoute.studyTarget,
   );
-  const [mode, setMode] = useState<Mode>("complete");
-  const [stage, setStage] = useState<Stage>("ritual");
+  const [studyScrollNonce, setStudyScrollNonce] = useState(0);
   const [ritualIndex, setRitualIndex] = useState(0);
   const [firstResults, setFirstResults] = useState<FirstResult[]>([]);
   const [secondResults, setSecondResults] = useState<
@@ -269,9 +360,14 @@ export default function App() {
   const [filterPeriod, setFilterPeriod] = useState("全部");
   const [searchText, setSearchText] = useState("");
   const [pageNum, setPageNum] = useState(0);
-  const [lookupInput, setLookupInput] = useState("");
-  const [lookupNumber, setLookupNumber] = useState<number | null>(null);
-  const pendingStudyTarget = useRef<string | null | undefined>(undefined);
+  const [lookupInput, setLookupInput] = useState(
+    initialRoute.lookupNumber != null ? String(initialRoute.lookupNumber) : "",
+  );
+  const [lookupNumber, setLookupNumber] = useState<number | null>(
+    initialRoute.lookupNumber ?? null,
+  );
+  const heroVideoRef = useRef<HTMLVideoElement>(null);
+  const [heroVideoPlaying, setHeroVideoPlaying] = useState(false);
   // 189 条经文与译文按需载入：首屏不下载，进入第三轮、判读或规则图鉴时再取。
   const [signs, setSigns] = useState<Sign[]>([]);
   const [signsError, setSignsError] = useState(false);
@@ -347,35 +443,99 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [page, stage, ritualIndex]);
 
+  const initialRouteAppliedRef = useRef(false);
+  const ignoreRoutePushRef = useRef(false);
+
+  // 把当前页面 / 模式 / 阶段 / 学习板块 / 条目深链同步到地址栏。
   useEffect(() => {
-    if (page !== "study") return;
-    const pendingTarget = pendingStudyTarget.current;
-    const hashTarget = window.location.hash.slice(1);
-    const targetId =
-      pendingTarget === undefined
-        ? studySectionIds.includes(hashTarget)
-          ? hashTarget
-          : undefined
-        : (pendingTarget ?? undefined);
-    if (pendingTarget === undefined && targetId === undefined) return;
-    const frame = window.requestAnimationFrame(() => {
-      const target = targetId ? document.getElementById(targetId) : null;
-      if (target) {
-        if (pendingTarget !== undefined)
-          window.history.replaceState(null, "", `#${targetId}`);
-        target.scrollIntoView({ block: "start", behavior: "instant" });
-      } else {
+    if (ignoreRoutePushRef.current) {
+      ignoreRoutePushRef.current = false;
+      return;
+    }
+    const nextHash = buildHash({
+      page,
+      mode,
+      stage,
+      studyTarget,
+      lookupNumber,
+    });
+    const currentHash = window.location.hash;
+    if (nextHash === currentHash) {
+      initialRouteAppliedRef.current = true;
+      return;
+    }
+    const url = nextHash || `${window.location.pathname}${window.location.search}`;
+    if (!initialRouteAppliedRef.current) {
+      window.history.replaceState(null, "", url);
+      initialRouteAppliedRef.current = true;
+    } else {
+      window.history.pushState(null, "", url);
+    }
+  }, [page, mode, stage, studyTarget, lookupNumber]);
+
+  // 浏览器前进 / 后退与站内锚点变化映射回 React 状态。
+  useEffect(() => {
+    const applyLocation = () => {
+      const route = parseHash(window.location.hash);
+      const canonical = buildHash(route);
+      const raw = window.location.hash;
+      if (canonical && canonical !== raw) {
+        window.history.replaceState(null, "", canonical);
+      } else if (!canonical && raw) {
         window.history.replaceState(
           null,
           "",
           `${window.location.pathname}${window.location.search}`,
         );
+      }
+      ignoreRoutePushRef.current = true;
+      window.setTimeout(() => {
+        ignoreRoutePushRef.current = false;
+      }, 0);
+      setPage(route.page);
+      setMode(route.mode);
+      setStage(route.stage);
+      setStudyTarget(route.studyTarget);
+      if (route.lookupNumber != null) {
+        setLookupNumber(route.lookupNumber);
+        setLookupInput(String(route.lookupNumber));
+      } else {
+        setLookupNumber(null);
+      }
+    };
+    window.addEventListener("popstate", applyLocation);
+    window.addEventListener("hashchange", applyLocation);
+    return () => {
+      window.removeEventListener("popstate", applyLocation);
+      window.removeEventListener("hashchange", applyLocation);
+    };
+  }, []);
+
+  // 学习页板块定位：进入或切换板块时滚动到对应锚点。
+  useEffect(() => {
+    if (page !== "study") return;
+    const frame = window.requestAnimationFrame(() => {
+      if (studyTarget) {
+        document
+          .getElementById(studyTarget)
+          ?.scrollIntoView({ block: "start", behavior: "instant" });
+      } else {
         window.scrollTo({ top: 0, behavior: "instant" });
       }
-      pendingStudyTarget.current = undefined;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [page]);
+  }, [page, studyTarget, studyScrollNonce]);
+
+  // 经文条目异步载入后，其上方内容高度会变化；若正定位于某个板块，重新对齐一次。
+  useEffect(() => {
+    if (page !== "study" || !studyTarget || signs.length === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      document
+        .getElementById(studyTarget)
+        ?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [page, studyTarget, signs.length]);
 
   useEffect(
     () => () => {
@@ -392,6 +552,10 @@ export default function App() {
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
+
+  useEffect(() => {
+    if (reduceMotion) setHeroVideoPlaying(false);
+  }, [reduceMotion]);
 
   // 首页下滑区块的滚动显露：仅在允许动效时预先隐藏并观察，减弱动效直接可见。
   useEffect(() => {
@@ -489,6 +653,18 @@ export default function App() {
     const number = Number(lookupInput);
     if (!Number.isInteger(number) || number < 0 || number > 189) return;
     setLookupNumber(number);
+    setStudyTarget("text");
+    setStudyScrollNonce((value) => value + 1);
+  }
+
+  function toggleHeroVideo() {
+    const video = heroVideoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      void video.play().catch(() => undefined);
+    } else {
+      video.pause();
+    }
   }
 
   function startRun(nextMode: Mode) {
@@ -497,11 +673,7 @@ export default function App() {
     rollTimeout.current = undefined;
     setRolling(false);
     setRollingIds(undefined);
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${window.location.search}`,
-    );
+    setLookupNumber(null);
     setMode(nextMode);
     setPage("game");
     setRitualIndex(0);
@@ -530,34 +702,16 @@ export default function App() {
     if (rollTimeout.current !== undefined)
       window.clearTimeout(rollTimeout.current);
     rollTimeout.current = undefined;
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${window.location.search}`,
-    );
     setPage("home");
+    setLookupNumber(null);
     setRolling(false);
     setRollingIds(undefined);
   }
   function openStudy(targetId?: string) {
-    if (page === "study") {
-      if (targetId) {
-        window.history.replaceState(null, "", `#${targetId}`);
-        document
-          .getElementById(targetId)
-          ?.scrollIntoView({ block: "start", behavior: "instant" });
-      } else {
-        window.history.replaceState(
-          null,
-          "",
-          `${window.location.pathname}${window.location.search}`,
-        );
-        window.scrollTo({ top: 0, behavior: "instant" });
-      }
-      return;
-    }
-    pendingStudyTarget.current = targetId ?? null;
-    setPage("study");
+    setLookupNumber(null);
+    setStudyTarget(targetId);
+    setStudyScrollNonce((value) => value + 1);
+    if (page !== "study") setPage("study");
   }
   function startExample() {
     if (rollTimeout.current !== undefined)
@@ -565,11 +719,7 @@ export default function App() {
     rollTimeout.current = undefined;
     setRolling(false);
     setRollingIds(undefined);
-    window.history.replaceState(
-      null,
-      "",
-      `${window.location.pathname}${window.location.search}`,
-    );
+    setLookupNumber(null);
     setMode("example");
     setPage("game");
     setStage("ritual");
@@ -757,7 +907,7 @@ export default function App() {
       >
         <span key={announcement.id}>{announcement.text}</span>
       </div>
-      <header className="topbar">
+      <header className={`topbar${page === "game" ? " topbar-game" : ""}`}>
         <button
           className="brand-button"
           onClick={home}
@@ -788,43 +938,71 @@ export default function App() {
             地藏占察法 <i>·</i> 木轮相法
           </span>
         </button>
-        <nav className="main-nav" aria-label="主导航">
-          <button
-            type="button"
-            className={page === "home" ? "nav-active" : ""}
-            onClick={home}
-            aria-current={page === "home" ? "page" : undefined}
-          >
-            首页
-          </button>
-          <button
-            type="button"
-            className={page === "study" ? "nav-active" : ""}
-            onClick={() => openStudy()}
-            aria-current={page === "study" ? "page" : undefined}
-          >
-            规则图鉴
-          </button>
-          <button onClick={() => openStudy("library")}>经文库</button>
-          {page === "game" && (
+        {page === "game" ? (
+          <div className="game-nav-status">
             <span className="play-indicator">
-              <span />
-              线上起轮占察
+              <span className="play-dot" aria-hidden="true" />
+              <span className="play-stage">
+                第 {currentStageIndex + 1} / {stageLabels.length} 步 ·{" "}
+                {stageLabels[currentStageIndex]?.title ?? "判读"}
+              </span>
             </span>
-          )}
-        </nav>
-        {page !== "game" && (
-          <>
             <button
-              className="text-link example-nav"
-              onClick={() => openStudy("rules")}
+              type="button"
+              className="quiet-button game-exit"
+              onClick={home}
             >
-              占察规则
+              退出占察 <span aria-hidden="true">×</span>
             </button>
-            <button className="nav-cta" onClick={() => startRun("complete")}>
-              开始占察 <span>→</span>
+          </div>
+        ) : (
+          <nav className="main-nav" aria-label="主导航">
+            <button
+              type="button"
+              className={page === "home" ? "nav-active" : ""}
+              onClick={home}
+              aria-current={page === "home" ? "page" : undefined}
+            >
+              首页
             </button>
-          </>
+            <button
+              type="button"
+              className={
+                page === "study" && studyTarget !== "library" ? "nav-active" : ""
+              }
+              onClick={() => openStudy()}
+              aria-current={
+                page === "study" && studyTarget !== "library"
+                  ? "page"
+                  : undefined
+              }
+            >
+              规则图鉴
+            </button>
+            <button
+              type="button"
+              className={
+                page === "study" && studyTarget === "library" ? "nav-active" : ""
+              }
+              onClick={() => openStudy("library")}
+              aria-current={
+                page === "study" && studyTarget === "library"
+                  ? "page"
+                  : undefined
+              }
+            >
+              经文库
+            </button>
+          </nav>
+        )}
+        {page !== "game" && (
+          <button
+            type="button"
+            className="nav-cta"
+            onClick={() => startRun("complete")}
+          >
+            开始占察 <span>→</span>
+          </button>
         )}
       </header>
 
@@ -837,18 +1015,31 @@ export default function App() {
             }}
           >
             {!reduceMotion && (
-              <video
-                className="hero-video"
-                autoPlay
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                poster={HERO}
-                aria-hidden="true"
-              >
-                <source src={HERO_VIDEO} type="video/mp4" />
-              </video>
+              <>
+                <video
+                  ref={heroVideoRef}
+                  className="hero-video"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  poster={HERO}
+                  aria-hidden="true"
+                  onPlay={() => setHeroVideoPlaying(true)}
+                  onPause={() => setHeroVideoPlaying(false)}
+                >
+                  <source src={HERO_VIDEO} type="video/mp4" />
+                </video>
+                <button
+                  type="button"
+                  className="hero-video-toggle"
+                  onClick={toggleHeroVideo}
+                  aria-label={heroVideoPlaying ? "暂停背景影像" : "播放背景影像"}
+                >
+                  {heroVideoPlaying ? "暂停影像" : "播放影像"}
+                </button>
+              </>
             )}
             <div className="hero-shade" aria-hidden="true" />
             <div className="hero-ornament" aria-hidden="true">
@@ -873,7 +1064,7 @@ export default function App() {
                 <em>先看见它的来处。</em>
               </h1>
               <p>
-                十九枚小木轮，一套循序渐进的占察方法。沿着《占察善恶业报经》的次第，依次了解并占察各组轮相。
+                十九枚木轮，一套循序的占察方法。依《占察善恶业报经》次第，了解并占察三组轮相。
               </p>
               <div className="hero-actions">
                 <button
@@ -905,9 +1096,9 @@ export default function App() {
             <div className="intro-quote">
               <span className="quote-mark">“</span>
               <p>
-                木轮相法的用意，不在于替你决定人生，
+                木轮相法用来照见所思所行，
                 <br />
-                而在于让你看清所思所行。
+                不替你决定人生。
               </p>
             </div>
             <div className="intro-stat">
@@ -931,7 +1122,7 @@ export default function App() {
                 <h2>想从哪一部分开始占察？</h2>
               </div>
               <p>
-                可从礼敬前行开始，也可直接进入所需轮相。三组各有用途，第二轮须依第一轮所现业相分别占察。
+                可从礼敬前行开始，也可直接进入所需轮相；第二轮须依初轮所现业相分别占察。
               </p>
             </div>
             <div className="path-card path-featured">
@@ -940,7 +1131,7 @@ export default function App() {
                 <span className="eyebrow">占察流程 · 约 8 分钟</span>
                 <h3>从礼敬前行到轮相判读</h3>
                 <p>
-                  依次进行礼敬前行、认识十九枚木轮，再按次第占察十善恶、三业轻重，并以第三轮三掷合数查对经文条目。各轮用途不同，不表示每次必须三轮连占。
+                  依次礼敬前行、认识木轮，再占察十善恶、三业轻重，最后以三轮三掷合数查对经文。三组各有用途，不必每次连占。
                 </p>
                 <button
                   className="text-link"
@@ -1002,7 +1193,7 @@ export default function App() {
                 <h2>占之前，先把依据读清。</h2>
               </div>
               <p>
-                经文定轮相，行法定忏仪，讲记解相应与不相应。三书已收入站内，可按章阅读、全文搜索。
+                经文定轮相，行法定忏仪，讲记解相应与不相应；三书可站内按章阅读、全文搜索。
               </p>
             </div>
             <div className="home-book-row">
@@ -1025,10 +1216,7 @@ export default function App() {
           </section>
 
           <section className="home-note content-width" data-reveal>
-            <Seal>说明</Seal>
-            <p>
-              本网页提供线上占察，程序随机起轮，为暂时没有实体木轮者提供线上操作。经文所述实体木轮操作与线上起轮的形式不同；占察结果也不替代医疗、法律、财务等专业判断。
-            </p>
+            <BoundaryNote plain />
             <button className="text-link" onClick={() => openStudy()}>
               了解资料来源与边界 <span>→</span>
             </button>
@@ -1052,9 +1240,6 @@ export default function App() {
                 <span> · 木轮相法</span>
               </h1>
             </div>
-            <button className="quiet-button" onClick={home}>
-              退出当前占察流程 <span>×</span>
-            </button>
           </div>
           {mode === "complete" && (
             <div className="stepper" aria-label="占察流程进度" role="list">
@@ -1093,12 +1278,12 @@ export default function App() {
               <span>{mode === "example" ? "占察示例" : "单组占察"}</span>
               <p>
                 {mode === "second"
-                  ? "当前为第二轮占察，分别起身、口、意轮。请依初轮所现业相选取相应业轮，不可三轮合掷；也可从礼敬前行开始完整流程。"
+                  ? "第二轮占察：依初轮所现业相选取身、口、意对应轮，不可三轮合掷；也可从礼敬前行开始完整流程。"
                   : mode === "third"
-                    ? "当前进行第三轮占察：六枚同时起轮三次，以合数查对经文条目。"
+                    ? "第三轮占察：六枚同时起轮三次，以合数查对经文条目。"
                     : mode === "example"
                       ? "这是预设轮相的完整占察流程示例，可随时重看。"
-                      : "此入口从第一轮开始。第二轮应依初轮所现业相逐项占察；第三轮用于查对所问事项的三世果报。若依单次占察前行操作，请从礼敬前行进入。"}
+                      : "此入口从第一轮开始；第二轮依初轮业相逐项占察，第三轮以三掷合数查对所问。如按前行逐步操作，请从礼敬前行进入。"}
               </p>
               <div className="practice-banner-actions">
                 {mode === "second" && (
@@ -1169,7 +1354,7 @@ export default function App() {
                     <SectionTitle
                       eyebrow={`前行 · ${ritualIndex + 1} / 4`}
                       title={ritualSteps[ritualIndex].title}
-                      detail="依经文卷上次第呈现礼敬、供养、称名、乞请。经文原句与后代简要仪轨分开标注；页面不会代行礼拜；实修者请按所依仪轨礼敬。此处呈现单次占察的前行经文，不是完整《占察忏》科仪。"
+                      detail="依经文卷上次第呈现礼敬、供养、称名、乞请，经文原句与后代仪轨分开标注；页面不代行礼拜，实修请依所依仪轨。"
                     />
                     <div className="ritual-card">
                       <div className="ritual-emblem">
@@ -1229,14 +1414,14 @@ export default function App() {
                           清零
                         </button>
                         <p>
-                          经文说“满足至千”。此计数器不会播放语音、不保存记录；可以默诵、略过或不计数。所问之事仅以占位符说明，不必输入真实信息。
+                          经文说“满足至千”。计数器不发音、不保存，可默诵、略过或不计数；所问之事只用占位符，无需填写真实信息。
                         </p>
                       </div>
                     )}
                     <div className="soft-notice">
                       <span>先分清单次占察与占察忏</span>
                       <p>
-                        本流程依序呈现三组轮相，但每次占察应依所问选用相关轮相，不必三组连占；《占察忏》的长期修持另有仪轨，不属于单次占察流程。忏法路线与不同占法的适用情形见
+                        本流程串联三组轮相，但每次占察应依所问选用，不必连占三组；长期《占察忏》另有仪轨，不属于单次占察。详见
                         <button
                           type="button"
                           className="inline-topic-link"
@@ -1270,7 +1455,7 @@ export default function App() {
                     <SectionTitle
                       eyebrow="十九枚 · 三组轮相"
                       title="先认一认手边的木轮"
-                      detail="三维模型依经文形制与实物图校对：四个纵向平面，中段方平，两端斜收；不同类别刻记各按自己的规则显示。"
+                      detail="模型依经文形制与实物图校对：四面纵向，中段方平，两端斜收；各类刻记按各自规则显示。"
                     />
                     <div className="mini-group-head">
                       <span>第一组 · 十枚</span>
@@ -1337,13 +1522,13 @@ export default function App() {
                       <span className="line-good">善业 · 红画长／短</span>
                       <span className="line-bad">恶业 · 黑刻粗深／细浅</span>
                       <p>
-                        依法定形：刻木如小指许，长短减于一寸，正中四面方平、两头斜渐；第一组善恶相对、另两面空白，第二组身口意各一轮、善画饰而恶损刻，第三组每轮三面数字一面空白。经文未定涂色；本站从弘一法师提倡、梦参讲记所述其轮款：浅色香木、善红恶黑（讲记谓宜用香木或柏木）。
+                        依法定形：木轮小指许、长不足一寸，中段四面方平、两头斜收。第一组十枚善恶相对、两面空白；第二组三枚主身口意，善画饰而恶损刻；第三组六枚各三数一空白。经文未定涂色；本站取弘一、梦参所述讲记款：浅色香木、善红恶黑。图中朱墨仅作实物辨认，不是界面状态色（站内善青、恶赭）。
                       </p>
                     </div>
                     <div className="soft-notice">
                       <span>使用语境</span>
                       <p>
-                        传统讲解常见两种用法：观察十善恶与三业轻重时用第一、二组；为疑惑事求决时用第三组。此处串联三组仅为说明轮相次第，不代表每次占察都须连占三组。
+                        传统常见两种用法：观十善恶与三业轻重用第一、二组，疑惑事求决用第三组。本页串联三组仅为说明次第，实际占察按所问选用即可。
                       </p>
                     </div>
                     <div className="board-footer">
@@ -1365,13 +1550,12 @@ export default function App() {
                     <SectionTitle
                       eyebrow="初轮 · 十枚"
                       title="看看十善与十恶如何现相"
-                      detail="十枚木轮依次对应身三、口四、意三。每枚四面：一面善、一面对应的恶、另两面空白；每枚同时起轮并记录实际停面。"
+                      detail="十枚木轮依次对应身三、口四、意三；每枚四面，一面善、一面恶、两面空白，同时起轮并记录停面。"
                     />
                     <div className="roll-explainer">
                       <Seal>初轮</Seal>
                       <p>
-                        此处依现代实物图解呈现一善、一恶、两空白共四个纵向轮面；线上程序从四个轮面随机起轮，概率分别为
-                        1/4、1/4、1/2。颜色只帮助辨识，不是经文规定。
+                        每枚轮四面，一善、一恶、两空白；线上程序按 1/4、1/4、1/2 等概率随机起轮。颜色只作辨识，经文未规定。
                       </p>
                     </div>
                     <ThreeWheelTray
@@ -1388,7 +1572,7 @@ export default function App() {
                           : "至心起轮，占察初轮"}
                       </h3>
                       <p>
-                        经文记载以净物承接木轮、仰手旁掷。线上占察由程序随机起轮；若使用实体木轮，请依所依仪轨操作。每一轮按自己四个面之一显示，空白面也保留在记录中。
+                        经文记载以净物承接、仰手旁掷；线上由程序随机起轮，实体木轮请依所依仪轨操作。空白面也保留在记录中。
                       </p>
                       <button
                         className="btn btn-terracotta"
@@ -1416,7 +1600,9 @@ export default function App() {
                               <div
                                 className={`result-tile ${result.side === "善" ? "is-good" : result.side === "恶" ? "is-bad" : "is-empty"}`}
                                 key={item.id}
-                                style={{ animationDelay: `${index * 28}ms` }}
+                                style={{
+                                  animationDelay: `calc(var(--motion-stagger) * ${Math.min(index, 5)})`,
+                                }}
                               >
                                 <div className="tile-top">
                                   <span>{chineseNumeral(item.id)}</span>
@@ -1458,7 +1644,7 @@ export default function App() {
                             </strong>
                           </div>
                           <p>
-                            经文建议逐一思惟所现业相，与所观事项相验。请依所问事项观察、思惟所现业相。
+                            经文建议逐一思惟所现业相，并与所问事项相验。
                           </p>
                         </div>
                         <div className="board-footer">
@@ -1497,7 +1683,7 @@ export default function App() {
                           ? "分别看看身、口、意三轮"
                           : "为已现业相察其久近强弱"
                       }
-                      detail="长画 / 短画表示善业久近，粗深刻 / 细浅刻表示恶业久近；请按身、口、意类别分别使用对应木轮。"
+                      detail="长画、短画表善业久近，粗深刻、细浅刻表恶业久近；按身、口、意分别使用对应木轮。"
                     />
                     <div className="face-legend">
                       {(
@@ -1568,7 +1754,7 @@ export default function App() {
                         <div className="empty-seal">空</div>
                         <h3>初轮没有显出善恶记号</h3>
                         <p>
-                          按本次占察结果，第二轮没有待对应的业相。经典对“不现相”另有说明，此处不据空白推断个人状态。
+                          本次初轮未现善恶，第二轮无待对应业相；不据空白推断个人状态。
                         </p>
                         <button
                           className="btn btn-dark"
@@ -1583,7 +1769,7 @@ export default function App() {
                         <h3>第二轮记录完成</h3>
                         <p>
                           共对应 {activeItems.length}{" "}
-                          条已现业相。传统仪轨说明身、口、意应分别掷轮，不以一掷通占。
+                          条已现业相；身、口、意应分别掷轮，不以一掷通占。
                         </p>
                         <ul className="saved-second-list">
                           {activeItems.map((item) => {
@@ -1655,7 +1841,7 @@ export default function App() {
                               )}
                               {!candidateMatches && (
                                 <small className="mismatch">
-                                  与初轮善恶不相应 · 经文视为不相应，不强行解释
+                                  与初轮善恶不相应 · 不强行解释
                                 </small>
                               )}
                             </div>
@@ -1667,7 +1853,7 @@ export default function App() {
                             {candidate
                               ? candidateMatches
                                 ? "本次线上占得轮相"
-                                : "不相应时应回到礼敬前行，按所依仪轨重新占察；线上流程也可略过此项"
+                                : "不相应时可回礼敬前行重新占察，或略过此项"
                               : "随初轮所现业相逐项占察，不以一掷通占"}
                           </span>
                           {!candidate ? (
@@ -1727,10 +1913,10 @@ export default function App() {
                           aria-live="polite"
                         >
                           <strong>
-                            二轮未相应 · 略过不相应项（{skippedSecondCount} 项）
+                            二轮未相应 · 已略过（{skippedSecondCount} 项）
                           </strong>
                           <p>
-                            以下项目与初轮善恶不相应，故略过且未作解释；没有把它们记成相应结果。
+                            以下项目与初轮不相应，已略过、不作解释，未记为相应结果。
                           </p>
                           <ul>
                             {activeItems
@@ -1751,7 +1937,7 @@ export default function App() {
                     {mode === "second" && (
                       <div className="practice-footer">
                         <span className="source-ref">
-                          单组占察：第二轮应依初轮结果取用相关业轮；如需查第三轮，可继续。
+                          单组占察：依初轮结果取用对应业轮；如需查第三轮可继续。
                         </span>
                         <div className="inline-actions">
                           <button
@@ -1774,14 +1960,12 @@ export default function App() {
                     <SectionTitle
                       eyebrow="第三轮 · 六枚 · 三掷"
                       title="六枚齐掷，三次合成一个数"
-                      detail="线上程序按四面等概率抽取：每枚轮的三个数字面和一个空白面各占四分之一，空白记零。六枚同掷三次后合数；由于各枚对应的数字段不同，合数本身不是 1–189 均匀分布。"
+                      detail="每枚轮三个数字面与一个空白面各占 1/4，空白记零；六枚同掷三次后合计。各枚数字段不同，合数并非 1–189 均匀分布。"
                     />
                     <div className="roll-explainer">
                       <Seal>三轮</Seal>
                       <p>
-                        六枚的数字依次覆盖 1–18。单次六轮最多显示
-                        63；三次相加范围是
-                        0–189。若三次六枚都没有显出数字，合计便为零。经文所列轮相为一至一百八十九条，未列合数为零的条目。
+                        六枚数字依次覆盖 1–18，单次最多 63，三掷合计 0–189。三次皆未显数则为 0；经文轮相为 1–189 条，未列 0。
                       </p>
                     </div>
                     {mode === "complete" && skippedSecondCount > 0 && (
@@ -1789,7 +1973,7 @@ export default function App() {
                         <span>二轮略过</span>
                         <p>
                           本次占察中有 {skippedSecondCount}{" "}
-                          项与初轮不相应，已略过且未作解释；接下来的第三轮以三掷合数查对经文。
+                          项与初轮不相应并已略过；第三轮仍以三掷合数查对经文。
                         </p>
                       </div>
                     )}
@@ -1810,9 +1994,7 @@ export default function App() {
                     <div className="distribution-note">
                       <strong>先知分布，再看合数</strong>
                       <p>
-                        189 条不是等概率：六枚各有一面空白，三掷合数约 94.6%
-                        落在
-                        90–165，极端条目极少出现。这是轮面结构决定的，不是程序偏向。
+                        189 条并非等概率：每枚有一面空白，三掷合数约 94.6% 落在 90–165，极端条目极少出现；这是轮面结构所致。
                       </p>
                       <div className="distribution-bar" aria-hidden="true">
                         <span style={{ left: "47.6%", width: "39.7%" }} />
@@ -1926,26 +2108,22 @@ export default function App() {
                           ? "三掷皆空白"
                           : `合计 ${thirdTotal} · 轮相条目`
                       }
-                      detail="下列文字依 CBETA《占察善恶业报经》电子本卷上条目，转为简体；它是历史经典文本，不是对你个人的预言。"
+                      detail="条目依 CBETA《占察善恶业报经》卷上转简体；属历史经典文本，并非个人预言。"
                     />
                     {mode === "complete" && skippedSecondCount > 0 && (
                       <div className="soft-notice">
                         <span>二轮记录</span>
                         <p>
                           本次占察有 {skippedSecondCount}{" "}
-                          项与初轮不相应，已略过且未作解释；本页条目只按第三轮三次合数查得。
+                          项与初轮不相应并已略过；本页只按第三轮三掷合数查条目。
                         </p>
                       </div>
                     )}
                     {thirdTotal !== 0 && signs.length === 0 ? (
-                      <div className="no-result-card" role="status">
-                        <div className="empty-seal large">经</div>
-                        <h3>
-                          {signsError
-                            ? "经文条目暂时未能载入"
-                            : "正在载入经文条目…"}
-                        </h3>
-                        {signsError ? (
+                      signsError ? (
+                        <div className="no-result-card" role="status">
+                          <div className="empty-seal large">经</div>
+                          <h3>经文条目暂时未能载入</h3>
                           <p>
                             请检查网络后
                             <button
@@ -1957,20 +2135,37 @@ export default function App() {
                             </button>
                             ；三掷记录已保留在下方计算明细中。
                           </p>
-                        ) : (
-                          <p>
+                        </div>
+                      ) : (
+                        <>
+                          <div
+                            className="sign-card sign-card-skeleton"
+                            aria-busy="true"
+                            aria-hidden="true"
+                          >
+                            <div className="sign-number">
+                              <span className="skeleton-block skeleton-number" />
+                              <span className="skeleton-block skeleton-label" />
+                            </div>
+                            <div className="sign-copy">
+                              <span className="skeleton-block skeleton-line skeleton-line-short" />
+                              <span className="skeleton-block skeleton-line skeleton-line-tall" />
+                              <span className="skeleton-block skeleton-line" />
+                              <span className="skeleton-block skeleton-line skeleton-line-short" />
+                            </div>
+                          </div>
+                          <p className="sr-only" role="status">
                             正在载入一百八十九相与白话译文，载入后自动显示第{" "}
                             {thirdTotal} 相。
                           </p>
-                        )}
-                      </div>
+                        </>
+                      )
                     ) : thirdTotal === 0 || !resultSign ? (
                       <div className="no-result-card">
                         <div className="empty-seal large">无</div>
                         <h3>三次都没有显数</h3>
                         <p>
-                          三次六枚都没有显出数字，合计为零。经文所列轮相为 1–189
-                          条，没有合数为零的条目，本页因此不作条目判读，也不据此推断你的修行境界或个人经历。
+                          三掷六枚均未显数，合计为 0；经文轮相 1–189 条，无合数为零的条目，故不作判读，也不据此推断个人。
                         </p>
                       </div>
                     ) : (
@@ -2004,7 +2199,7 @@ export default function App() {
                                       (note) => `${note.term}：${note.gloss}`,
                                     )
                                     .join("；")}
-                                  。词义说明不改写经文原句。
+                                  。仅释词义，不改写经文原句。
                                 </p>
                               </div>
                             ) : null;
@@ -2013,7 +2208,7 @@ export default function App() {
                             <b>{resultSign.period}段</b>
                             <p>
                               {groupText(resultSign.period)}
-                              这里只呈现经文分类，不代表未来必然发生，也不判断用户的现实处境。
+                              仅示经文分类，不判断个人现实或未来。
                             </p>
                           </div>
                         </div>
@@ -2047,16 +2242,11 @@ export default function App() {
                         <strong>{thirdTotal}</strong>
                       </div>
                     </div>
-                    <div className="full-disclaimer">
-                      <Seal>边界</Seal>
-                      <p>
-                        上面的轮相由
-                        {mode === "example"
-                          ? "预设占察示例"
-                          : "线上程序随机起轮"}
-                        生成。线上起轮为暂时没有实体占察轮者提供线上占察；使用实体木轮时，请依实物和所依仪轨操作。本页呈现经文条目，不保证未来应验，也不替代医疗、法律、财务等专业判断。严肃修持请参照原典与正规佛教机构指导。
-                      </p>
-                    </div>
+                    {mode === "example" ? (
+                      <BoundaryNote short="以上为预设占察示例，仅作流程与经文条目展示；不替代医疗、法律、财务等专业判断。" />
+                    ) : (
+                      <BoundaryNote />
+                    )}
                     <div className="board-footer">
                       <button
                         className="text-link"
@@ -2109,16 +2299,16 @@ export default function App() {
                 </h3>
                 <p>
                   {stage === "ritual"
-                    ? "本页呈现经文所述诵念与礼敬内容；进行占察前请依所依仪轨实际礼敬。经文原文与后代仪轨说明已分别标注。"
+                    ? "页面仅呈现经文与仪轨读本，实修请依所依仪轨礼敬；经文与后代说明已分别标注。"
                     : stage === "catalog"
-                      ? "十枚看善恶，三枚看三业久近强弱，六枚查三世报相。不同组用途不同。"
+                      ? "十枚看善恶，三枚看业之强弱久近，六枚查三世报相。"
                       : stage === "first"
-                        ? "善、恶与空白的显示要如实记录。不要为了得到想要的结果而反复挑选。"
+                        ? "善、恶、空白如实记录，不为得到想要的结果反复重占。"
                         : stage === "second"
-                          ? "第二组要看与初轮的业类、善恶是否相应。不相应时不替它做宿命化解释。"
+                          ? "看二轮与初轮的业类、善恶是否相应；不相应时不作宿命化解释。"
                           : stage === "third"
-                            ? "每次六枚一起掷；三个小计相加才是条目序号。全部空白记作零。"
-                            : "经典原文、现代白话与线上起轮占察在结果页分层呈现。"}
+                            ? "六枚同掷，三次小计相加为条目序号；全空白记零。"
+                            : "经典原文、现代白话与线上起轮在结果页分层呈现。"}
                 </p>
                 <div className="annotation-line" />
                 <span className="annotation-foot">
@@ -2160,23 +2350,23 @@ export default function App() {
               <em>慢慢读清楚。</em>
             </h1>
             <p>
-              本页将经文原义、后世法师讲解与线上占察功能分层标注，供了解木轮形制、占察次第与经文出处。
+              经文原义、后世讲解与线上占察功能分层标注，供了解木轮形制、占察次第与出处。
             </p>
             <div className="study-toc">
-              <a href="#shape">木轮形制</a>
-              <a href="#rules">三组规则</a>
-              <a href="#repentance">占察忏法</a>
-              <a href="#terms">术语释义</a>
-              <a href="#text">189条轮相</a>
-              <a href="#library">经文库</a>
-              <a href="#sources">资料来源</a>
+              <a href="#/study/shape">木轮形制</a>
+              <a href="#/study/rules">三组规则</a>
+              <a href="#/study/repentance">占察忏法</a>
+              <a href="#/study/terms">术语释义</a>
+              <a href="#/study/text">189条轮相</a>
+              <a href="#/study/library">经文库</a>
+              <a href="#/study/sources">资料来源</a>
             </div>
           </section>
           <section className="study-section" id="shape">
             <SectionTitle
               eyebrow="形制 · 经文原义"
               title="木轮，不是骰子"
-              detail="经文说木轮“小指许”，长短不足一寸，中部四面方平，向两端斜削，让它易于转动。下方模型按四面长棱轮而非六面骰制作。"
+              detail="经文说木轮“小指许”，不足一寸，中部四面方平，两端斜削，便于转动。下方模型按四面长棱轮制作。"
             />
             <div className="shape-demo">
               <div className="shape-wheel">
@@ -2190,34 +2380,34 @@ export default function App() {
                 <div>
                   <span>01</span>
                   <b>短小</b>
-                  <p>如小指长，长度减于一寸。</p>
+                  <p>长约小指，不足一寸。</p>
                 </div>
                 <div>
                   <span>02</span>
                   <b>中段方平</b>
-                  <p>四个纵向主面，中段平直，并非圆骰。</p>
+                  <p>四个纵向主面，中段平直。</p>
                 </div>
                 <div>
                   <span>03</span>
                   <b>两头渐斜</b>
-                  <p>两端收尖，整体呈多面棱形，易于转动。</p>
+                  <p>两端收尖，便于转动。</p>
                 </div>
               </div>
             </div>
             <div className="source-quote">
               “正中令其四面方平，自余向两头斜渐去之，仰手傍掷，令使易转。”
-              <small>—《占察善恶业报经》卷上 · 形制条</small>
+              <small>《占察善恶业报经》卷上 · 形制条</small>
             </div>
             <div className="visual-source-row">
               <span>
-                三维模型依法定形（四棱短粗、中段方平、两头斜收），从弘一法师提倡、梦参讲记所述其轮款定色：浅色香木、善红恶黑；现代实物另有深红木黄字、绿线黑刻等款，经文未定涂色。
+                模型依经文形制定形，并取弘一法师提倡、梦参讲记所述轮款定色：浅色香木、善红恶黑；现代实物另有深红木黄字、绿线黑刻等款，经文未定涂色。
               </span>
             </div>
             <div className="colour-key">
               <span className="good">善面 · 朱色</span>
               <span className="bad">恶面 · 墨色</span>
               <p>
-                原经未规定善恶面涂色；这里用朱、墨区分，第二组仍以画饰、刻痕以及长短深浅为原典标记。
+                原经未定涂色；朱、墨仅还原讲记款实物配色，不是界面状态色（站内善为青、恶为赭）。第二组仍以画饰、刻痕及长短深浅为原典标记。
               </p>
             </div>
           </section>
@@ -2225,7 +2415,7 @@ export default function App() {
             <SectionTitle
               eyebrow="十九枚 · 三种轮相"
               title="三组轮相，各有其用"
-              detail="经典将其分为十、三、六三类。常见仪轨说明中，初轮与第二轮多用于观察十善恶及三业轻重，第三轮按三次合数对照条目。"
+              detail="经典分为十、三、六三类。常见用法：初轮与二轮观十善恶、三业轻重，三轮按三次合数对照条目。"
             />
             <div className="rule-columns">
               {wheelGroups.map((group) => (
@@ -2262,7 +2452,7 @@ export default function App() {
             <div className="soft-notice">
               <span>关于完整流程</span>
               <p>
-                《占察经》分别说明三类轮相；后世修持说明也有“第一、二组”与“仅第三组”两种日常使用情形。本网页的全程入口为便于连续操作而串接三组，实际占察应依所问选择相关轮相，并按仪轨操作。
+                《占察经》分别说明三类轮相；后世也有用第一、二组或仅用第三组的日常用法。全程入口为便于连续操作而串联三组，实际占察仍依所问选用。
               </p>
             </div>
           </section>
@@ -2270,7 +2460,7 @@ export default function App() {
             <SectionTitle
               eyebrow="长期修持 · 与单次占察分开"
               title="占察忏法，有另一段修持次第"
-              detail="以下按《占察善恶业报经》卷上 0903c17–0904b03 梳理经文所述忏悔法；它不是本网页单次占察的前行，也不是完整逐字科仪。要按完整行法实修，应另依《占察善恶业报经行法》原文及正规指导。"
+              detail="以下据《占察善恶业报经》卷上 0903c17–0904b03 梳理忏悔法；它不属于单次占察前行，也非完整科仪，实修请依《占察善恶业报经行法》原文及正规指导。"
             />
             <div className="repentance-flow">
               <article>
@@ -2278,7 +2468,7 @@ export default function App() {
                 <div>
                   <h3>先观察业相，判断是否需要先修忏</h3>
                   <p>
-                    经文面向欲修禅定、无相智慧者：先以初轮观察宿世恶业多少轻重；若恶业多厚，劝先修忏悔法，不要直接把网页的随机轮相当作个人罪业诊断。
+                    经文面向修禅定、无相智慧者：先以初轮观察宿世恶业轻重；恶业多厚者先修忏悔。网页随机轮相不可当作个人罪业诊断。
                   </p>
                 </div>
               </article>
@@ -2287,7 +2477,7 @@ export default function App() {
                 <div>
                   <h3>备办静处与身心供养</h3>
                   <p>
-                    住静处，随力庄严一室，安置佛事与经法，悬幡盖、备香华供养；沐浴身体并洗净衣服，避免臭秽。经文要求“随力所能”，不应把器物丰俭当成修持资格。
+                    住静处，随力庄严一室，安置佛事经法，悬幡备供，沐浴净衣。经文说“随力所能”，器物丰俭不是修持资格。
                   </p>
                 </div>
               </article>
@@ -2296,7 +2486,7 @@ export default function App() {
                 <div>
                   <h3>昼间三时礼敬、称名</h3>
                   <p>
-                    在室内每日三时称名；一心敬礼过去七佛、五十三佛；次第观想遍礼十方诸佛所有色身、舍利、形像、佛塔及一切佛事，再总礼十方三世诸佛、十方一切法藏与贤圣，最后另礼地藏菩萨。礼忏全文见行法原文。
+                    每日三时称名，敬礼过去七佛、五十三佛；次第观礼十方诸佛色身、舍利、形像、塔寺与一切佛事，再总礼十方三世诸佛、法藏、贤圣，最后别礼地藏菩萨。全文见行法原文。
                   </p>
                 </div>
               </article>
@@ -2305,7 +2495,7 @@ export default function App() {
                 <div>
                   <h3>发露忏悔，继而劝请、随喜、回向</h3>
                   <p>
-                    礼毕说所作罪，仰告诸佛，发愿忏悔不再造；思惟罪性由虚妄颠倒心起，本性空寂；再发劝请、随喜、回向之愿。不可把这几项缩成一次泛泛祈福。
+                    礼毕发露所作罪，仰告诸佛，愿后不再造；观罪性由虚妄颠倒心起、本性空寂，再发劝请、随喜、回向愿。
                   </p>
                 </div>
               </article>
@@ -2314,7 +2504,7 @@ export default function App() {
                 <div>
                   <h3>静室称名与夜间用功，日日不废</h3>
                   <p>
-                    发愿后到另一静室端坐，一心称诵或默念地藏名号，减少睡眠；昏沉时可在道场旋绕诵念。夜间若能备灯烛，则三时供养、悔过、发愿；若不能，则在另一静室一心诵念。经文要求每日如是修行、不令懈废。
+                    发愿后至静室端坐，称诵或默念地藏名号，减少睡眠；昏沉时可在道场旋绕诵念。夜间能备灯烛则三时供养、悔过、发愿，否则静室诵念。每日如是，不令懈废。
                   </p>
                 </div>
               </article>
@@ -2323,7 +2513,7 @@ export default function App() {
                 <div>
                   <h3>七日后每日清晨，以第二轮检验三业</h3>
                   <p>
-                    经文说清净所需时间因业障与根性而异，可从七日、十四日至四十九日，也提到百日、二百日乃至千日；不是人人七日即成。开始修行满七日后，每日清晨用第二轮频三掷，身、口、意皆得纯善相，才称得清净相；不可用单次占察结果代替修行中的三业检验。
+                    清净所需时间因业障与根性而异，经文提到七日、十四日、四十九日乃至千日，并非人人七日即成。满七日后，每日清晨以第二轮频三掷，身、口、意皆得纯善相，方称清净相；单次占察不能代替此检验。
                   </p>
                 </div>
               </article>
@@ -2331,9 +2521,7 @@ export default function App() {
             <div className="soft-notice">
               <span>范围与出处</span>
               <p>
-                本段是经文流程提要，不是可直接照读的《占察忏》完整科仪。经文卷上原文见
-                CBETA
-                0903c17–0904b03；完整行法与每日功课请查看下方《占察善恶业报经行法》来源，并以合格佛教机构指导为准。三组连续轮相仍只是网页全程入口串联，不能代替长期修忏。
+                本段仅为经文流程提要，非可直接照读的完整科仪。原文见 CBETA 卷上 0903c17–0904b03；完整行法与每日功课参见下方来源，并以正规佛教机构指导为准。网页串联三组轮相不能代替长期修忏。
               </p>
             </div>
           </section>
@@ -2343,47 +2531,47 @@ export default function App() {
               <div>
                 <b>十善 / 十恶</b>
                 <p>
-                  身业三项、口业四项、意业三项；本页依经文将它们一一对应显示。
+                  身业三、口业四、意业三；本页依经文一一对应显示。
                 </p>
               </div>
               <div>
                 <b>身、口、意</b>
                 <p>
-                  指行为、言语、念虑的分类；第二组按所对应的业类分别使用，不以三轮合掷通占。
+                  行为、言语、念虑三类；第二组按所对应业类分别使用，不以三轮合掷通占。
                 </p>
               </div>
               <div>
                 <b>相应 / 不相应</b>
                 <p>
-                  经文要求占得之相与所观、所思相合。不相应时称为“虚谬”，不是让读者强行套用结论。
+                  占得之相须与所观、所思相合；不相应称“虚谬”，不强套结论。
                 </p>
               </div>
               <div>
                 <b>空白</b>
                 <p>
-                  本页以空白面呈现“所掷未现字”的轮面。实际轮器结构与空面安排，需以具体制作及仪轨为准。
+                  本页以空白面表示“所掷未现字”；实际轮器与空面安排以具体制作及仪轨为准。
                 </p>
               </div>
               <div>
                 <b>三世</b>
                 <p>
-                  传统佛教语境中的现世、过去世、未来世。这里仅按经文分类说明，不作可验证的人生预测。
+                  经文所说现世、过去世、未来世；此处仅作分类说明，不作人生预测。
                 </p>
               </div>
             </div>
           </section>
           <section className="study-section" id="text">
             <SectionTitle
-              eyebrow="经文轮相 · 1—189"
+              eyebrow="经文轮相 · 1–189"
               title="一百八十九条，逐条可查"
-              detail="来源为 CBETA 电子版《占察善恶业报经》卷上。每条并列显示简体经文、传统字形和本页依据原文整理的现代白话译文；译文用于解释字面，不代替经文或判定个人处境。"
+              detail="条目依 CBETA《占察善恶业报经》卷上，并列简体经文、传统字形与现代白话；译文只释字面，不代替经文或判定个人处境。"
             />
             <div className="third-lookup">
               <div>
                 <span className="eyebrow">第三轮占察后的经文索引</span>
                 <h3>按三轮合数查条目</h3>
                 <p>
-                  若你已按所依仪轨完成三掷（线上或实体），可输入合数查阅对应经文及现代译文。此处只查经文编号，不替代占察，也不解释个人处境。
+                  已按仪轨完成三掷（线上或实体）者，可输入合数查经文与白话。此处只作条目索引，不替代占察或解释个人处境。
                 </p>
               </div>
               <form onSubmit={lookupThirdSign}>
@@ -2445,7 +2633,7 @@ export default function App() {
                     </div>
                     <p>
                       {groupText(lookupSign.period)}
-                      这是经典条目索引，不是对个人现况或未来的判断。
+                      仅为经典条目索引，不判断个人现况或未来。
                     </p>
                   </>
                 ) : (
@@ -2498,23 +2686,44 @@ export default function App() {
               </div>
             </div>
             {signs.length === 0 ? (
-              <p className="library-status" role="status">
-                {signsError ? (
-                  <>
-                    经文条目暂时载入失败，请
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => setSignsError(false)}
-                    >
-                      重新载入
-                    </button>
-                    。
-                  </>
-                ) : (
-                  "正在载入一百八十九相…"
-                )}
-              </p>
+              signsError ? (
+                <p className="library-status" role="status">
+                  经文条目暂时载入失败，请
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => setSignsError(false)}
+                  >
+                    重新载入
+                  </button>
+                  。
+                </p>
+              ) : (
+                <>
+                  <div
+                    className="sign-library sign-library-skeleton"
+                    aria-busy="true"
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: 24 }, (_, index) => (
+                      <div
+                        className="library-entry library-entry-skeleton"
+                        key={index}
+                      >
+                        <span className="skeleton-block skeleton-num" />
+                        <div>
+                          <span className="skeleton-block skeleton-title" />
+                          <span className="skeleton-block skeleton-sub" />
+                          <span className="skeleton-block skeleton-text" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="sr-only" role="status">
+                    正在载入一百八十九相…
+                  </p>
+                </>
+              )
             ) : (
               <>
                 <div className="sign-library">
@@ -2577,16 +2786,12 @@ export default function App() {
             <SectionTitle
               eyebrow="经文库 · 原文可查"
               title="三书互参，不靠摘句"
-              detail="《占察善恶业报经》为原典，《行法》为明代智旭所集忏仪，《讲记》为梦参老和尚讲述。三者层级不同，站内分别标注；阅读时请分清经文、行法与讲解。"
+              detail="《占察善恶业报经》为原典，《行法》为明代智旭集忏仪，《讲记》为梦参老和尚讲述；三者层级不同，阅读时请分清经文、行法与讲解。"
             />
             <Library />
           </section>
           <section className="study-section sources-section" id="sources">
-            <SectionTitle
-              eyebrow="出处与版本"
-              title="每条说明，都能回到出处"
-              detail="三类资料在本页分别标注为经文原典、后代仪轨讲解或佛教机构讲解。"
-            />
+            <SectionTitle eyebrow="出处与版本" title="每条说明，都能回到出处" />
             <div className="source-list">
               {sources.map((source, index) => (
                 <article className="source-row" key={source.href}>
@@ -2607,12 +2812,7 @@ export default function App() {
                 </article>
               ))}
             </div>
-            <div className="full-disclaimer">
-              <Seal>边界</Seal>
-              <p>
-                木轮动画、随机结果、以及此网页的轮相词义小注都不是原典文字。经文病业、家庭或未来条目按原典文本呈现，不构成对个人现实的断言；不可代替就医、心理咨询、法律意见或其他现实专业帮助。严肃修持请依原典与正规佛教机构指导。
-              </p>
-            </div>
+            <BoundaryNote short="木轮动画、随机结果与词义小注均非原典文字；经文按原典呈现，不构成对个人现实的断言。" />
           </section>
         </main>
       )}
@@ -2636,10 +2836,22 @@ export default function App() {
           >
             首页
           </button>
-          <button type="button" onClick={() => openStudy()}>
+          <button
+            type="button"
+            onClick={() => openStudy()}
+            aria-current={
+              page === "study" && studyTarget !== "library" ? "page" : undefined
+            }
+          >
             轮相图鉴
           </button>
-          <button type="button" onClick={() => openStudy("library")}>
+          <button
+            type="button"
+            onClick={() => openStudy("library")}
+            aria-current={
+              page === "study" && studyTarget === "library" ? "page" : undefined
+            }
+          >
             经文库
           </button>
           <button type="button" onClick={() => startRun("complete")}>
