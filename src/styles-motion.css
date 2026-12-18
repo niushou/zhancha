@@ -86,35 +86,8 @@
 .hero h1 { --motion-rise-y: var(--motion-rise-lg); animation-delay: 110ms; }
 .hero-content > p { animation-delay: 210ms; }
 .hero-actions { animation-delay: 300ms; }
-.hero-caption, .hero-index {
+.hero-index {
   animation: m-fade 900ms var(--motion-ease-out) 380ms backwards;
-}
-.hero-video-toggle {
-  position: absolute;
-  z-index: var(--motion-layer-overlay);
-  right: clamp(34px, 7vw, 90px);
-  bottom: 76px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  font-size: var(--text-sm);
-  letter-spacing: .08em;
-  color: var(--hero-text);
-  background: rgba(14, 18, 16, .52);
-  border: 1px solid rgba(255, 248, 234, .34);
-  transition: transform var(--motion-fast) var(--motion-ease-out), opacity var(--motion-fast) var(--motion-ease-out);
-}
-.hero-video-toggle span {
-  font-size: var(--text-sm);
-  line-height: 1;
-}
-.hero-video-toggle:active {
-  transform: scale(.96);
-}
-.hero-video-toggle:focus-visible {
-  outline: 2px solid var(--focus-ring-on-dark);
-  outline-offset: 2px;
 }
 
 /* ---------- 首页下滑区块：克制的滚动显露（仅位移与透明度） ---------- */
@@ -192,9 +165,6 @@
   .practice-card:hover .arrow {
     transform: translate(3px, -3px);
   }
-  .hero-video-toggle:hover {
-    opacity: .86;
-  }
 }
 
 /* ---------- 所观类别选择与流程步骤回执 ---------- */
@@ -266,20 +236,12 @@
   }
 }
 
-@media (max-width: 740px) {
-  .hero-video-toggle {
-    right: 20px;
-    bottom: 54px;
-    padding: 5px 9px;
-  }
-}
-
 /* ---------- 减弱动效：全部停用入场、滑动与位移动画 ---------- */
 @media (prefers-reduced-motion: reduce) {
   .home-page, .game-page, .study-page,
   .stage-panel > *,
   .is-rolling .wood-wheel,
-  .hero-video, .hero-content > *, .hero-caption, .hero-index,
+  .hero-video, .hero-content > *, .hero-index,
   .study-hero > *,
   .play-indicator,
   .question-option.active, .filter-chips button.filter-active,
@@ -299,9 +261,6 @@
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
-  }
-  .hero-video-toggle {
-    display: none;
   }
   .main-nav button:after {
     transition: none !important;

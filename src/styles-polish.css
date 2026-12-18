@@ -60,7 +60,6 @@ main:focus {
     linear-gradient(0deg, rgba(14, 18, 16, 0.45), transparent 42%);
 }
 .hero-content,
-.hero-caption,
 .hero-index {
   z-index: 2;
 }
@@ -663,25 +662,6 @@ input:focus-visible {
   color: var(--color-specimen-ink);
   background: var(--color-specimen-ink-bg);
   border-color: var(--color-specimen-ink-border);
-}
-.real-wheels-figure {
-  margin: 18px 0;
-  border: 1px solid var(--line);
-  background: var(--paper-card);
-  padding: 14px;
-}
-.real-wheels-figure img {
-  display: block;
-  width: 100%;
-  max-height: 640px;
-  object-fit: contain;
-  background: var(--paper-sand);
-}
-.real-wheels-figure figcaption {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.8;
 }
 .specimen-face-pair .good {
   color: var(--color-specimen-red);

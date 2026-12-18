@@ -366,8 +366,6 @@ export default function App() {
   const [lookupNumber, setLookupNumber] = useState<number | null>(
     initialRoute.lookupNumber ?? null,
   );
-  const heroVideoRef = useRef<HTMLVideoElement>(null);
-  const [heroVideoPlaying, setHeroVideoPlaying] = useState(false);
   // 189 条经文与译文按需载入：首屏不下载，进入第三轮、判读或规则图鉴时再取。
   const [signs, setSigns] = useState<Sign[]>([]);
   const [signsError, setSignsError] = useState(false);
@@ -553,10 +551,6 @@ export default function App() {
     return () => query.removeEventListener("change", onChange);
   }, []);
 
-  useEffect(() => {
-    if (reduceMotion) setHeroVideoPlaying(false);
-  }, [reduceMotion]);
-
   // 首页下滑区块的滚动显露：仅在允许动效时预先隐藏并观察，减弱动效直接可见。
   useEffect(() => {
     if (page !== "home") return;
@@ -655,16 +649,6 @@ export default function App() {
     setLookupNumber(number);
     setStudyTarget("text");
     setStudyScrollNonce((value) => value + 1);
-  }
-
-  function toggleHeroVideo() {
-    const video = heroVideoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      void video.play().catch(() => undefined);
-    } else {
-      video.pause();
-    }
   }
 
   function startRun(nextMode: Mode) {
@@ -1015,31 +999,18 @@ export default function App() {
             }}
           >
             {!reduceMotion && (
-              <>
-                <video
-                  ref={heroVideoRef}
-                  className="hero-video"
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  poster={HERO}
-                  aria-hidden="true"
-                  onPlay={() => setHeroVideoPlaying(true)}
-                  onPause={() => setHeroVideoPlaying(false)}
-                >
-                  <source src={HERO_VIDEO} type="video/mp4" />
-                </video>
-                <button
-                  type="button"
-                  className="hero-video-toggle"
-                  onClick={toggleHeroVideo}
-                  aria-label={heroVideoPlaying ? "暂停背景影像" : "播放背景影像"}
-                >
-                  {heroVideoPlaying ? "暂停影像" : "播放影像"}
-                </button>
-              </>
+              <video
+                className="hero-video"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster={HERO}
+                aria-hidden="true"
+              >
+                <source src={HERO_VIDEO} type="video/mp4" />
+              </video>
             )}
             <div className="hero-shade" aria-hidden="true" />
             <div className="hero-ornament" aria-hidden="true">
@@ -1080,10 +1051,6 @@ export default function App() {
                   先看轮相图鉴 <span>↓</span>
                 </button>
               </div>
-            </div>
-            <div className="hero-caption">
-              <span className="caption-rule" />
-              净布 · 十九枚木轮 · 灯火
             </div>
             <div className="hero-index">
               地藏占察 · 木轮相法
